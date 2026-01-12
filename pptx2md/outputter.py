@@ -38,7 +38,10 @@ class Formatter:
         for slide_idx, slide in enumerate(presentation_data.slides):
             # Add slide number comment if enabled
             if self.config.slide_numbers:
-                self.put_slide_number(slide_idx + 1)
+                self.put_slide_number(slide.original_index if slide.original_index > 0 else slide_idx + 1)
+            # Add slide visibility comment if enabled
+            if self.config.slide_visibility:
+                self.put_slide_visibility(slide.is_hidden)
 
             all_elements = []
             if slide.type == SlideType.General:
@@ -91,6 +94,11 @@ class Formatter:
     def put_slide_number(self, number):
         """Output slide number comment. Override in subclasses for format-specific output."""
         self.ofile.write(f'<!-- Slide {number} -->\n')
+
+    def put_slide_visibility(self, is_hidden: bool):
+        """Output slide visibility status comment."""
+        status = 'hidden' if is_hidden else 'visible'
+        self.ofile.write(f'<!-- Status: {status} -->\n')
 
     def put_title(self, text, level):
         pass
@@ -346,7 +354,10 @@ class QuartoFormatter(Formatter):
         for slide_idx, slide in enumerate(presentation_data.slides):
             # Add slide number comment if enabled
             if self.config.slide_numbers:
-                self.put_slide_number(slide_idx + 1)
+                self.put_slide_number(slide.original_index if slide.original_index > 0 else slide_idx + 1)
+            # Add slide visibility comment if enabled
+            if self.config.slide_visibility:
+                self.put_slide_visibility(slide.is_hidden)
 
             if slide.type == SlideType.General:
                 put_elements(slide.elements)

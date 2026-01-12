@@ -58,6 +58,14 @@ def parse_args() -> ConversionConfig:
         "--slide-numbers",
         action="store_true",
         help="add slide number comments (<!-- Slide N -->) to the output")
+    arg_parser.add_argument(
+        "--slide-visibility",
+        action="store_true",
+        help="show slide visibility status (<!-- Status: visible/hidden -->) in the output")
+    arg_parser.add_argument(
+        "--skip-hidden",
+        action="store_true",
+        help="skip hidden slides in the output (preserves original slide numbering)")
 
     args = arg_parser.parse_args()
 
@@ -86,6 +94,8 @@ def parse_args() -> ConversionConfig:
         page=args.page,
         keep_similar_titles=args.keep_similar_titles,
         slide_numbers=args.slide_numbers,
+        slide_visibility=args.slide_visibility,
+        skip_hidden=args.skip_hidden,
     )
 
 
