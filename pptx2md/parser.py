@@ -18,6 +18,7 @@ import logging
 import os
 from functools import partial
 from operator import attrgetter
+from pathlib import PurePosixPath
 from typing import List, Union
 
 from PIL import Image
@@ -45,6 +46,8 @@ from pptx2md.types import (
 logger = logging.getLogger(__name__)
 
 picture_count = 0
+
+RELATIONSHIP_EMBED = '{http://schemas.openxmlformats.org/officeDocument/2006/relationships}embed'
 
 
 def is_title(shape):
@@ -144,6 +147,29 @@ def process_text_blocks(config: ConversionConfig, shape, slide_idx) -> List[Unio
     return results
 
 
+def get_picture_data(shape):
+    try:
+        image = shape.image
+        return image.ext, image.blob
+    except ValueError as error:
+        if str(error) != 'no embedded image':
+            raise
+
+    svg_blips = shape._pic.blipFill.blip.xpath('.//*[local-name()="svgBlip"]')
+    if not svg_blips:
+        raise ValueError('no embedded image')
+
+    relationship_id = svg_blips[0].get(RELATIONSHIP_EMBED)
+    if relationship_id is None:
+        raise ValueError('no embedded image')
+
+    image_part = shape.part.related_part(relationship_id)
+    extension = PurePosixPath(str(image_part.partname)).suffix.lstrip('.')
+    if not extension:
+        raise ValueError('embedded SVG image has no file extension')
+    return extension, image_part.blob
+
+
 def process_picture(config: ConversionConfig, shape, slide_idx) -> Union[ImageElement, None]:
     if config.disable_image:
         return None
@@ -152,7 +178,7 @@ def process_picture(config: ConversionConfig, shape, slide_idx) -> Union[ImageEl
 
     file_prefix = ''.join(os.path.basename(config.pptx_path).split('.')[:-1])
     pic_name = file_prefix + f'_{picture_count}'
-    pic_ext = shape.image.ext
+    pic_ext, pic_blob = get_picture_data(shape)
     if not os.path.exists(config.image_dir):
         os.makedirs(config.image_dir)
 
@@ -160,7 +186,7 @@ def process_picture(config: ConversionConfig, shape, slide_idx) -> Union[ImageEl
     common_path = os.path.commonpath([config.output_path, config.image_dir])
     img_outputter_path = os.path.relpath(output_path, common_path)
     with open(output_path, 'wb') as f:
-        f.write(shape.image.blob)
+        f.write(pic_blob)
         picture_count += 1
 
     # normal images
@@ -219,7 +245,7 @@ def process_shapes(config: ConversionConfig, current_shapes, slide_id: int) -> L
                 pic = process_picture(config, shape, slide_id)
                 if pic:
                     results.append(pic)
-            except AttributeError as e:
+            except (AttributeError, ValueError) as e:
                 logger.warning(f'Failed to process picture, skipped: {e}')
         elif shape.shape_type == MSO_SHAPE_TYPE.TABLE:
             table = process_table(config, shape, slide_id)
